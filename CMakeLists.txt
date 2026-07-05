@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.13)
+
+# Вкажіть шлях до pico-sdk через змінну оточення PICO_SDK_PATH
+include(pico_sdk_import.cmake)
+
+project(izhikevich_rp2040 C CXX ASM)
+set(CMAKE_C_STANDARD 11)
+
+pico_sdk_init()
+
+add_executable(izhikevich main.c)
+
+# hardware_divider — доступ до 8-тактного апаратного дільника SIO
+target_link_libraries(izhikevich
+    pico_stdlib
+    hardware_divider
+)
+
+# Оптимізації швидкодії:
+#  -O3           агресивна оптимізація / інлайнінг
+#  без float     модель цілочисельна, pico_float навмисно НЕ лінкуємо
+target_compile_options(izhikevich PRIVATE -O3 -ffast-math)
+
+# Вивід через USB-serial (зручно бачити результати бенчмарку)
+pico_enable_stdio_usb(izhikevich 1)
+pico_enable_stdio_uart(izhikevich 0)
+
+pico_add_extra_outputs(izhikevich)   # .uf2, .hex, .bin, .map
