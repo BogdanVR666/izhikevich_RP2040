@@ -5,16 +5,6 @@
  *           u' = a (b v - u)
  *           if v >= 30 mV:  v <- c,  u <- u + d
  *
- *  Оптимізації, що спираються на RP2040 datasheet + Pico C SDK:
- *   1. Немає FPU (ARMv6-M) -> уся арифметика цілочисельна (fixed-point).
- *      Використовується апаратний MULS 32x32 за 1 такт (datasheet 2.4.1.2).
- *   2. У циклі інтегрування немає ділення -> HW-дільник (SIO, 8 тактів,
- *      datasheet 2.3.1.5) не потрібен у точному варіанті. У "fast"-варіанті
- *      він використовується один раз на крок для члена 0.04 v^2.
- *   3. Гарячі функції -> у SRAM через __not_in_flash_func (SDK 4.5.16),
- *      щоб уникнути стопів XIP-кешу флеша.
- *   4. Усі коефіцієнти попередньо обчислені як константи fixed-point.
- *   5. Функції inline, без викликів, стан у компактній структурі.
  * ========================================================================== */
 #ifndef IZHIKEVICH_H
 #define IZHIKEVICH_H
@@ -23,10 +13,14 @@
 #include <stdbool.h>
 #include "hardware/divider.h"   /* SIO 8-тактний апаратний дільник (для fast) */
 
-/* Розмістити функцію в RAM, якщо збираємо під Pico SDK.
- * Поза SDK (наприклад, юніт-тест на ПК) макрос стає порожнім. */
+
 #ifndef __not_in_flash_func
 #define __not_in_flash_func(f) f
+#endif
+
+
+#ifndef __force_inline
+#define __force_inline inline
 #endif
 
 /* ============================ ВАРІАНТ A: Q16.16 ============================ *
@@ -62,7 +56,7 @@ static inline void iz16_init(izh16_t *n, float a, float b, float c, float d) {
 
 /* Один крок 1 мс: 2 півкроки Ейлера по v (стабільність за Іжикевичем) +
  * 1 крок по u. Повертає true, якщо стався спайк. I — вхідний струм (Q16.16). */
-static inline bool __not_in_flash_func(iz16_step)(izh16_t *n, fix16_t I) {
+static __force_inline bool iz16_step(izh16_t *n, fix16_t I) {
     fix16_t v = n->v, u = n->u;
 
     /* v += 0.5 * (0.04 v^2 + 5 v + 140 - u + I), двічі */
@@ -116,7 +110,7 @@ static inline void iz8_init(izh8_t *n, float a, float b, float c, float d) {
     n->u = (fix8_t)(((int64_t)n->b12 * n->v) >> Q12);  /* u0 = b*v0 (одноразово) */
 }
 
-static inline bool __not_in_flash_func(iz8_step)(izh8_t *n, fix8_t I) {
+static __force_inline bool iz8_step(izh8_t *n, fix8_t I) {
     fix8_t v = n->v, u = n->u;
 
     /* --- два півкроки по v --- */
@@ -131,7 +125,7 @@ static inline bool __not_in_flash_func(iz8_step)(izh8_t *n, fix8_t I) {
     int32_t bv = (int32_t)(((int64_t)n->b12 * v) >> Q12);      /* b*v у Q8      */
     int32_t du = (int32_t)(((int64_t)n->a12 * (bv - u)) >> Q12);
     u += du;
-
+     
     bool spike = (v >= IZ8_VPEAK);
     if (spike) { v = n->c; u += n->d; }
 
