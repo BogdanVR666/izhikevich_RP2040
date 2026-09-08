@@ -9,7 +9,7 @@
 #include "izhikevich.h"
 
 #define NEURO_COUNT 1000
-#define STEPS_COUNT 1000
+#define STEPS_COUNT 100000
 
 /* Постійний вхідний струм I = 10 (a.u.) у масштабах кожного варіанта.
  * Винесено у файлову область, щоб бачив і робітник на core1. */
@@ -22,17 +22,11 @@ static const fix8_t  I8  = F8 (I_CURRENT);
 static izh16_t pop16[NEURO_COUNT];
 static izh8_t  pop8 [NEURO_COUNT];
 
-#define MC_SPLIT   (NEURO_COUNT / 2)   /* core0: [0,MC_SPLIT)  core1: [MC_SPLIT,N) */
-
-/* Робітник на core1: рахує верхню половину популяції pop8.
- * Кожне ядро Cortex-M0+ має ВЛАСНИЙ апаратний дільник SIO, тому одночасне
- * використання hw_divider на обох ядрах безпечне (datasheet 2.3.1).
- * Половини популяції не перетинаються за індексами -> гонок за станом нейронів
- * немає; через FIFO передаються лише сигнал "старт" і підсумок спайків. */
+#define MC_SPLIT   (NEURO_COUNT / 2) // core0: [0,MC_SPLIT)  core1: [MC_SPLIT,N)
 
 static void core1_worker(void) {
     while (true) {
-        multicore_fifo_pop_blocking();             /* очікуємо сигнал "старт"     */
+        multicore_fifo_pop_blocking(); // очікуємо сигнал "старт"
         uint32_t s = 0;
         for (int step = 0; step < STEPS_COUNT; ++step)
             for (int i = MC_SPLIT; i < NEURO_COUNT; ++i)
@@ -55,7 +49,7 @@ int main(void) {
     
     printf("clk_sys = %lu Hz\n", f);
 
-    /* Ініціалізація популяцій профілем Regular Spiking */
+    // Ініціалізація популяцій профілем Regular Spiking
     for (int i = 0; i < NEURO_COUNT; ++i) {
         iz16_init(&pop16[i], IZ_RS);
         iz8_init (&pop8 [i], IZ_RS);
@@ -63,22 +57,22 @@ int main(void) {
 
     volatile uint32_t spikes16 = 0, spikes8 = 0;
 
-    /* ---------- бенчмарк Q16.16 (одне ядро) ---------- */
+    // ---------- бенчмарк Q16.16 (одне ядро) ----------
     uint64_t t0 = time_us_64();
     for (int step = 0; step < STEPS_COUNT; ++step)
         for (int i = 0; i < NEURO_COUNT; ++i)
             spikes16 += iz16_step(&pop16[i], I16);
     uint64_t t1 = time_us_64();
 
-    /* ---------- бенчмарк Q8 + HW-дільник (одне ядро) ---------- */
+    // ---------- бенчмарк Q8 + HW-дільник (одне ядро) ---------- 
     uint64_t t2 = time_us_64();
     for (int step = 0; step < STEPS_COUNT; ++step)
         for (int i = 0; i < NEURO_COUNT; ++i)
             spikes8 += iz8_step(&pop8[i], I8);
     uint64_t t3 = time_us_64();
 
-    /* ---------- бенчмарк Q8 на ДВОХ ядрах ---------- */
-    /* Переініціалізуємо pop8, щоб стартувати з тих самих умов, що й одноядерний
+    /* ---------- бенчмарк Q8 на ДВОХ ядрах ---------- 
+     * Переініціалізуємо pop8, щоб стартувати з тих самих умов, що й одноядерний
      * прогін: тоді сумарна кількість спайків має ТОЧНО збігтися (перехресна
      * перевірка коректності), а різниця в часі покаже реальне прискорення. */
     for (int i = 0; i < NEURO_COUNT; ++i)
@@ -87,12 +81,12 @@ int main(void) {
     multicore_launch_core1(core1_worker);
 
     uint64_t t4 = time_us_64();
-    multicore_fifo_push_blocking(1);               /* старт core1 (верхня половина) */
-    uint32_t s0 = 0;                               /* core0 рахує нижню половину    */
+    multicore_fifo_push_blocking(1); // старт core1 (верхня половина)
+    uint32_t s0 = 0; // core0 рахує нижню половину
     for (int step = 0; step < STEPS_COUNT; ++step)
         for (int i = 0; i < MC_SPLIT; ++i)
             s0 += iz8_step(&pop8[i], I8);
-    uint32_t s1 = multicore_fifo_pop_blocking();   /* дочекатись core1 + його спайки */
+    uint32_t s1 = multicore_fifo_pop_blocking(); // дочекатись core1 + його спайки
     uint64_t t5 = time_us_64();
 
     uint32_t spikes8_mc = s0 + s1;
@@ -107,11 +101,11 @@ int main(void) {
      * (elapsed_seconds * f_Hz / updates, згорнуто через mhz = f/1e6). */
     printf("\n--- Izhikevich benchmark (%d neurons x %d steps) ---\n",
            NEURO_COUNT, STEPS_COUNT);
-    printf("Q16.16    : %.0f us | %.1f ns/upd | %.1f cyc/upd | spikes=%lu\n",
+    printf("Q16.16    : %.0f us | %.3f ns/upd | %.3f cyc/upd | spikes=%lu\n",
            us16, us16 * 1000.0 / updates, us16 * mhz / updates, (unsigned long)spikes16);
-    printf("Q8+HWdiv  : %.0f us | %.1f ns/upd | %.1f cyc/upd | spikes=%lu\n",
+    printf("Q8+HWdiv  : %.0f us | %.3f ns/upd | %.3f cyc/upd | spikes=%lu\n",
            us8,  us8  * 1000.0 / updates, us8  * mhz / updates, (unsigned long)spikes8);
-    printf("Q8 x2cores: %.0f us | %.1f ns/upd | %.1f cyc/upd | spikes=%lu\n",
+    printf("Q8 x2cores: %.0f us | %.3f ns/upd | %.3f cyc/upd | spikes=%lu\n",
            us8mc, us8mc * 1000.0 / updates, us8mc * mhz / updates,
            (unsigned long)spikes8_mc);
 
@@ -122,7 +116,7 @@ int main(void) {
     printf("dual-core spike check: %s (1-core=%lu, 2-core=%lu)\n",
            (spikes8_mc == spikes8) ? "OK" : "MISMATCH", (unsigned long)spikes8, (unsigned long)spikes8_mc);
 
-    /* Скільки нейронів можна оновлювати в реальному часі при dt=1 мс */
+    // Скільки нейронів можна оновлювати в реальному часі при dt=1 мс
     printf("\nreal-time capacity @ dt=1ms:\n");
     printf("  Q16.16   (1 core) : ~%.0f neurons\n", 1000.0 / (us16 / updates));
     printf("  Q8+HWdiv (1 core) : ~%.0f neurons\n", 1000.0 / (us8  / updates));
