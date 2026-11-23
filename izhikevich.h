@@ -134,10 +134,10 @@ static __force_inline bool iz8_step(izh8_t *n, fix8_t I) {
                 Fast Spiking (FS):      0.10, 0.2, -65,  2
                 Low-Threshold (LTS):    0.02, 0.25,-65,  2
  * ========================================================================== */
-#define IZ_RS  0.02f, 0.2f,  -65.0f, 8.0f
-#define IZ_IB  0.02f, 0.2f,  -55.0f, 4.0f
-#define IZ_CH  0.02f, 0.2f,  -50.0f, 2.0f
-#define IZ_FS  0.10f, 0.2f,  -65.0f, 2.0f
-#define IZ_LTS 0.02f, 0.25f, -65.0f, 2.0f
+#define REGULAR_SPIKING     0.02f, 0.2f,  -65.0f, 8.0f
+#define INTRINSICALLY_BURST 0.02f, 0.2f,  -55.0f, 4.0f
+#define CHATTERING          0.02f, 0.2f,  -50.0f, 2.0f
+#define FAST_SPIKING        0.10f, 0.2f,  -65.0f, 2.0f
+#define LOW_THRESHOLD       0.02f, 0.25f, -65.0f, 2.0f
 
 #endif /* IZHIKEVICH_H */
