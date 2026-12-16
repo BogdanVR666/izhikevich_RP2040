@@ -32,13 +32,13 @@ typedef struct {
     fix16_t a, b, c, d; // параметри нейрона (Q16.16)
 } izh16_t;
 
-static __force_inline fix16_t iz16_mul(fix16_t x, fix16_t y) {
+static fix16_t iz16_mul(fix16_t x, fix16_t y) {
     // єдиний 64-бітний множник у моделі: v*v, b*v, a*(...)
     return (fix16_t)(((int64_t)x * y) >> Q16);
 }
 
 // Ініціалізація стандартними профілями (у mV / a.u.)
-static __force_inline void iz16_init(izh16_t *n, float a, float b, float c, float d) {
+static void iz16_init(izh16_t *n, float a, float b, float c, float d) {
     n->a = F16(a); n->b = F16(b); n->c = F16(c); n->d = F16(d);
     n->v = F16(c);               // старт з потенціалу спокою c
     n->u = iz16_mul(n->b, n->v); // u0 = b*v0                  
@@ -46,7 +46,7 @@ static __force_inline void iz16_init(izh16_t *n, float a, float b, float c, floa
 
 // Один крок 1 мс: 2 півкроки Ейлера по v (стабільність за Іжикевичем) +
 // 1 крок по u. Повертає true, якщо стався спайк. I — вхідний струм (Q16.16).
-static __force_inline bool iz16_step(izh16_t *n, fix16_t I) {
+static bool iz16_step(izh16_t *n, fix16_t I) {
     fix16_t v = n->v, u = n->u;
 
     // v += 0.5 * (0.04 v^2 + 5 v + 140 - u + I), двічі
@@ -92,14 +92,14 @@ typedef struct {
     fix8_t  c, d;     // c,d у Q8 
 } izh8_t;
 
-static __force_inline void iz8_init(izh8_t *n, float a, float b, float c, float d) {
+static void iz8_init(izh8_t *n, float a, float b, float c, float d) {
     n->a12 = F12(a); n->b12 = F12(b);
     n->c = F8(c);    n->d = F8(d);
     n->v = F8(c);
     n->u = (fix8_t)(((int64_t)n->b12 * n->v) >> Q12);  // u0 = b*v0 (одноразово)
 }
 
-static __force_inline bool iz8_step(izh8_t *n, fix8_t I) {
+static bool iz8_step(izh8_t *n, fix8_t I) {
     fix8_t v = n->v, u = n->u;
 
     // --- два півкроки по v ---
