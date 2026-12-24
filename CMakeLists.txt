@@ -8,6 +8,14 @@ set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 
 add_executable(izhikevich main.c)
+option(IZ8_BATCH "Use the RP2040 Q8 batch kernel for the benchmark" OFF)
+if(IZ8_BATCH)
+    if(NOT PICO_RP2040)
+        message(FATAL_ERROR "IZ8_BATCH requires the RP2040 SIO divider")
+    endif()
+    target_sources(izhikevich PRIVATE q8_batch.S)
+    target_compile_definitions(izhikevich PRIVATE IZ8_BATCH=1)
+endif()
 
 pico_generate_pio_header(
     izhikevich

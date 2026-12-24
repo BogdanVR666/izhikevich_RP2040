@@ -13,6 +13,25 @@
 static const fix16_t I16 = F16(I_CURRENT);
 static const fix8_t  I8  = F8 (I_CURRENT);
 
+#ifdef IZ8_BATCH
+#include "hardware/sync.h"
+#include "q8_batch.h"
+#endif
+
+static inline uint32_t step_batch(izh8_t *p, uint32_t count) {
+#ifdef IZ8_BATCH
+    // Keep this core's SIO divider private for one benchmark sweep.
+    uint32_t irq = save_and_disable_interrupts();
+    uint32_t hits = iz8_batch_m0(p, count, I8);
+    restore_interrupts(irq);
+#else
+    uint32_t hits = 0;
+    for (uint32_t i = 0; i < count; ++i)
+        hits += iz8_step(&p[i], I8);
+#endif
+    return hits;
+}
+
 static izh16_t pop16[NEURO_COUNT];
 static izh8_t  pop8 [NEURO_COUNT];
 
@@ -23,8 +42,7 @@ static void core1_worker(void) {
         multicore_fifo_pop_blocking();
         uint32_t s = 0;
         for (int step = 0; step < STEPS_COUNT; ++step)
-            for (int i = MC_SPLIT; i < NEURO_COUNT; ++i)
-                s += iz8_step(&pop8[i], I8);
+            s += step_batch(pop8 + MC_SPLIT, NEURO_COUNT - MC_SPLIT);
         multicore_fifo_push_blocking(s);
     }
 }
@@ -41,6 +59,9 @@ int main(void) {
     
     uint32_t f = clock_get_hz(clk_sys);
     
+#ifdef IZ8_BATCH
+    puts("Q8 kernel: RP2040 batch");
+#endif
     printf("clk_sys = %lu Hz\n", f);
 
     for (int i = 0; i < NEURO_COUNT; ++i) {
@@ -60,8 +81,7 @@ int main(void) {
     /* ---------- бенчмарк Q8 + HW-дільник (одне ядро) ---------- */
     uint64_t t2 = time_us_64();
     for (int step = 0; step < STEPS_COUNT; ++step)
-        for (int i = 0; i < NEURO_COUNT; ++i)
-            spikes8 += iz8_step(&pop8[i], I8);
+        spikes8 += step_batch(pop8, NEURO_COUNT);
     uint64_t t3 = time_us_64();
 
     /* ---------- бенчмарк Q8 на ДВОХ ядрах ---------- */
@@ -77,8 +97,7 @@ int main(void) {
     multicore_fifo_push_blocking(1);               /* старт core1 (верхня половина) */
     uint32_t s0 = 0;                               /* core0 рахує нижню половину    */
     for (int step = 0; step < STEPS_COUNT; ++step)
-        for (int i = 0; i < MC_SPLIT; ++i)
-            s0 += iz8_step(&pop8[i], I8);
+        s0 += step_batch(pop8, MC_SPLIT);
     uint32_t s1 = multicore_fifo_pop_blocking();   /* дочекатись core1 + його спайки */
     uint64_t t5 = time_us_64();
 
