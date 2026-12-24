@@ -66,7 +66,7 @@ static bool iz16_step(izh16_t *n, fix16_t I) {
 }
 
 /* ==================== ВАРІАНТ B: Q8, макс. швидкість ====================== *
-    Стан у Q8 (крок ~1/256 mV). УСІ множення — 32x32 у 32 біти (MULS, 1 такт).
+    Стан у Q8 (крок ~1/256 mV). Квадрат у uint32_t, обидва добутки для u у int64_t.
     Член 0.04 v^2 обчислюється через АПАРАТНИЙ ДІЛЬНИК SIO:
         0.04 * v^2  у Q8  ==  (V*V) / 6400,  де V = v * 256
         (10.24 / 65536 = 1/6400 точно).
@@ -104,8 +104,9 @@ static bool iz8_step(izh8_t *n, fix8_t I) {
 
     // --- два півкроки по v ---
     for (int s = 0; s < 2; ++s) {
-        int32_t t   = v * v; // MULS, 1 такт
-        int32_t sq  = hw_divider_s32_quotient_inlined(t, IZ8_SQUARE_DIV); // SIO
+        // Modified Q8 square: unsigned product and divider, |v| <= 65535 raw.
+        uint32_t t  = (uint32_t)v * (uint32_t)v;
+        int32_t sq  = (int32_t)hw_divider_u32_quotient_inlined(t, IZ8_SQUARE_DIV);
         int32_t dv  = sq + 5 * v + IZ8_C140 - u + I;
         v += dv >> 1; // * 0.5
     }
